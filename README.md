@@ -1,159 +1,157 @@
-# DevMate
+# DevMate: AI GitHub Repository Assistant
 
-**An AI agent that understands your GitHub repos.** Ask it questions about your code, let it triage new issues automatically, and talk to it from the terminal, a REST API, or Claude Desktop.
+DevMate reads any GitHub repository and answers questions about its code, with the source files cited. It also triages new GitHub issues automatically (label, priority, reasoning) and exposes its tools over MCP, so clients like Claude Desktop can use it directly.
 
-Built to explore Retrieval-Augmented Generation (RAG), LangGraph agents, tool calling, GitHub automation, and the Model Context Protocol (MCP) — all in one working project.
+It ships with four ways to use it: a **web frontend**, a **REST API**, a **CLI**, and a **terminal chatbot**. All four sit on top of the same LangGraph agent.
 
----
+## Features
 
-## What it does
-
-- **Understands your code** — clones a GitHub repo, chunks it with language-aware splitting, embeds it locally (Ollama), and answers questions with file + line-number citations.
-- **Supports multiple repos at once** — each repo is tagged and isolated in the vector store, so answers never bleed across projects.
-- **Triages GitHub issues automatically** — a webhook fires the moment a new issue is opened; the agent reads it, finds similar past issues, and posts a structured comment with a label, priority, and reasoning.
-- **Is a real agent, not just a RAG wrapper** — built with LangGraph's ReAct pattern on top of 6+ tools (code search, issue lookup, similarity search, commenting), so it decides for itself which tool to call.
-- **Speaks MCP** — exposed as an MCP server, so Claude Desktop (or any MCP client) can call DevMate's tools directly.
-- **Has three front doors** — a FastAPI REST API, a Typer CLI, and a terminal chatbot with conversation history.
+- **RAG over repositories**: clone → chunk → embed → retrieve, using language-aware text splitting and ChromaDB with local embeddings.
+- **Multi-repo isolation**: every chunk carries repo metadata, so questions about one repository never pull code from another. Re-indexing a repo replaces its old chunks, so no duplicates build up.
+- **LangGraph ReAct agent** with 6+ custom tools: code search, GitHub issue lookup, similar-issue search, issue triage and automated commenting. LLMs are served through Groq.
+- **Automatic issue triage**: structured LLM output (Pydantic) returns a label, a priority and the reasoning. It runs from signature-verified GitHub webhooks, with the work done in background tasks.
+- **MCP server**: the agent's tools can be called from Claude Desktop and any other MCP client.
+- **Web frontend**: a single-page UI to index repos, chat with a repo and triage issues (see below).
 
 ## Architecture
 
-```
-GitHub repo
-    │
-    ▼
-clone → chunk (language-aware) → embed (Ollama, local) → ChromaDB
-                                                              │
-                                                              ▼
-                                                 ┌─────────────────────┐
-                                                 │   LangGraph Agent    │
-                                                 │  (Groq-hosted LLM)   │
-                                                 └─────────────────────┘
-                                                   │   │   │   │   │
-                                       search_code │   │   │   │   │ comment_on_pr
-                                   indexed_repos ──┘   │   │   └──────────┐
-                                           get_issue ──┘   │              │
-                                    list_similar_issues ───┘              │
-                                                                          ▼
-        ┌──────────────┬────────────────┬──────────────────┬────────────────────┐
-        │   CLI         │  Terminal      │   FastAPI          │   MCP Server        │
-        │  (cli.py)     │  Chatbot       │  REST API +        │  (Claude Desktop,   │
-        │               │  (chat.py)     │  GitHub Webhook    │   other MCP clients)│
-        └──────────────┴────────────────┴──────────────────┴────────────────────┘
+```mermaid
+flowchart LR
+    subgraph Interfaces
+        W[Web frontend]
+        A[REST API / FastAPI]
+        C[CLI / Typer]
+        T[Terminal chatbot]
+        M[MCP server]
+    end
+    Interfaces --> G[LangGraph ReAct agent]
+    G --> R[RAG retriever]
+    G --> GH[GitHub API tools]
+    R --> V[(ChromaDB)]
+    I[Ingest: clone, chunk, embed] --> V
+    WH[GitHub webhook] --> A
+    A --> TR[Issue triage]
+    TR --> G
 ```
 
 ## Tech stack
 
-| Layer | Tech |
-|---|---|
-| Language | Python |
-| Agent framework | LangChain, LangGraph (ReAct agent) |
-| LLM | Groq (`openai/gpt-oss-120b`) |
-| Embeddings | Ollama (`nomic-embed-text`), local — no API cost |
-| Vector store | ChromaDB, with per-repo metadata filtering |
-| Backend | FastAPI |
-| GitHub integration | PyGithub, signature-verified webhooks |
-| Tool protocol | MCP (Model Context Protocol) |
-| CLI | Typer |
-| Structured output | Pydantic |
-
-## Project structure
-
-```
-devmate/
-├── ingest.py       # clone repo → load files → chunk
-├── store.py        # embeddings + Chroma (multi-repo aware)
-├── RAG.py          # retrieval + answer generation, with citations
-├── agent.py        # tools + LangGraph ReAct agent + issue triage
-├── chat.py         # terminal chatbot with conversation history
-├── server.py       # FastAPI REST API + GitHub webhook
-├── mcp_server.py   # MCP server (Claude Desktop integration)
-├── cli.py          # CLI: index / ask / list repos
-├── requirements.txt
-└── .env            # not committed — see below
-```
+Python, LangChain, LangGraph, FastAPI, ChromaDB, Groq, MCP, GitHub API, Pydantic, Typer. The frontend is plain HTML, CSS and JavaScript with no build step.
 
 ## Setup
-
-### 1. Clone and install
 
 ```bash
 git clone https://github.com/Arundhakad03/devmate.git
 cd devmate
 python -m venv venv
-venv\Scripts\activate        # Windows
-# source venv/bin/activate   # macOS / Linux
-pip install -r requirements.txt
+venv\Scripts\activate          # Windows
+# source venv/bin/activate     # macOS / Linux
+python -m pip install -r requirements.txt
 ```
 
-### 2. Pull the local embedding model
-
-```bash
-ollama pull nomic-embed-text
-ollama serve
-```
-
-### 3. Set up environment variables
-
-Create a `.env` file in the project root:
+Create a `.env` file in the project root (never commit it):
 
 ```
-GROQ_API_KEY=your_groq_key
-GITHUB_TOKEN=your_github_token        # repo scope
-WEBHOOK_SECRET=any_random_string      # for webhook signature verification
+GROQ_API_KEY=<your key>
+GITHUB_TOKEN=<your token>
+WEBHOOK_SECRET=<your secret>
 ```
+
+> Check the variable names above against the ones your code reads and adjust.
+
+Git must be installed on your machine, because repositories are cloned during indexing.
 
 ## Usage
 
-### Index a repo
+### 1. Index a repository
 
 ```bash
-python cli.py index https://github.com/owner/repo
+python cli.py index https://github.com/<user>/<repo>.git
 ```
 
-### Ask questions from the CLI
+Index as many repositories as you like. Each stays isolated from the others.
 
-```bash
-python cli.py ask-question "how does flight search work?" --repo repo-name
-python cli.py repos    # list all indexed repos
-```
-
-### Chat in the terminal
+### 2. Chat in the terminal
 
 ```bash
 python chat.py
 ```
 
-### Run the API + webhook server
+The chatbot keeps conversation history, so follow-up questions work.
+
+### 3. Web frontend
+
+Start the API server:
 
 ```bash
-uvicorn server:app
+uvicorn <api_file>:app --reload
 ```
 
-- `POST /ask` — ask a question, get an answer with sources
-- `POST /triage` — manually triage a GitHub issue
-- `POST /webhooks/github` — GitHub webhook endpoint (auto-triages new issues)
+Then open `frontend/index.html` in a browser (or visit the server address if the API serves the `frontend/` folder).
 
-### Connect to Claude Desktop (MCP)
+What you can do in the UI:
 
-Add to `claude_desktop_config.json`:
+- **Pick a repo** from the list of indexed repositories, or leave it empty to search all of them.
+- **Add a repo** by pasting its GitHub URL.
+- **Ask** questions about the code. Answers show the files they came from.
+- **Triage an issue** by entering `owner/name` and an issue number to get a label, a priority and the reasoning.
+
+The API routes the frontend calls are set in the `CONFIG` block at the top of the script in `frontend/index.html`. If your routes differ, change them there.
+
+If you open the HTML file straight from disk, the API must allow cross-origin requests (FastAPI `CORSMiddleware`). When the API serves the frontend itself (`StaticFiles`), this is not needed.
+
+### 4. REST API and webhook
+
+The FastAPI app exposes the agent over HTTP. Interactive docs are at `http://127.0.0.1:8000/docs`.
+
+To enable automatic triage, add a GitHub webhook for **Issues** events that points at your server's webhook route, using the same secret as `WEBHOOK_SECRET`. Incoming requests are verified by signature before anything runs.
+
+### 5. MCP server (Claude Desktop)
+
+Add DevMate to your MCP client config, then restart the client:
 
 ```json
 {
   "mcpServers": {
     "devmate": {
-      "command": "/path/to/venv/Scripts/python.exe",
-      "args": ["/path/to/devmate/mcp_server.py"]
+      "command": "python",
+      "args": ["<full path to>/mcp_server.py"]
     }
   }
 }
 ```
 
-Restart Claude Desktop, then ask it to use the `devmate` tools directly.
+The client can then call tools such as `indexed_repos`, `ask_repo`, `search_github_issue` and `triage_github_issue`.
+
+## Project structure
+
+```
+devmate/
+├── agent.py        # LangGraph ReAct agent and its tools
+├── ingest.py       # clone, load and chunk repository files
+├── RAG.py          # retrieval logic
+├── cli.py          # Typer CLI
+├── chat.py         # terminal chatbot with history
+├── mcp_server.py   # MCP server
+├── <api_file>.py   # FastAPI app and webhook
+├── frontend/
+│   └── index.html  # web frontend
+└── requirements.txt
+```
+
+> Edit this tree to match your real files.
+
+## How it works
+
+1. **Ingest**: the repo is cloned, files are loaded and split into chunks by language. Chunks are embedded locally and stored in ChromaDB with the repo name as metadata.
+2. **Retrieve**: for a question, the agent searches only the chosen repo's chunks (a metadata filter) and gets the best matches.
+3. **Answer**: the LangGraph ReAct agent decides which tool to call, reads the results and writes an answer with its sources.
+4. **Triage**: a webhook event or a manual request fetches the issue and the LLM returns a Pydantic-validated label, priority and reasoning.
 
 ## Status
 
-Actively being built. Next up: retrieval accuracy evaluation and a web UI.
+Under active development.
 
 ## Author
 
-**Arun Dhakad** — [GitHub](https://github.com/Arundhakad03)
+Arun Dhakad. [GitHub](https://github.com/Arundhakad03)

@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevMate</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F5F7F6; --panel:#E8EEEC; --ink:#16211F; --muted:#5B6B67; --line:#CFD9D6;
+  --accent:#0B6E5F; --accent-ink:#FFFFFF; --code:#E3EAE7; --err:#B42318;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{--paper:#121A18; --panel:#192321; --ink:#E4ECE9; --muted:#8FA19C; --line:#2B3936;
+    --accent:#3FBFA8; --accent-ink:#0B1412; --code:#1E2B28; --err:#F97066; color-scheme:dark;}
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.6 var(--sans)}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.app{display:grid;grid-template-columns:300px 1fr;height:100%}
+.rail{background:var(--panel);border-right:1px solid var(--line);padding:22px 18px;display:flex;flex-direction:column;gap:22px;overflow-y:auto}
+.brand{font-size:20px;font-weight:600;letter-spacing:-.01em}
+.brand small{display:block;font-size:13px;font-weight:400;color:var(--muted);margin-top:2px}
+.rail h2{font-size:13px;font-weight:600;margin:0 0 8px;color:var(--muted)}
+.repo-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.repo-list button{width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:6px;padding:8px 10px;cursor:pointer;font-family:var(--mono);font-size:13px}
+.repo-list button:hover{border-color:var(--line)}
+.repo-list button[aria-pressed="true"]{background:var(--paper);border-color:var(--accent);color:var(--accent)}
+.empty{color:var(--muted);font-size:13px;margin:0}
+.field{display:flex;flex-direction:column;gap:6px}
+.field input{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:9px 10px;font-size:14px;width:100%}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:6px;padding:9px 14px;font-weight:500;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:progress}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.status{font-size:13px;color:var(--muted);min-height:1.2em;margin:0}
+.status.err{color:var(--err)}
+
+.main{display:flex;flex-direction:column;min-width:0;height:100%}
+.tabs{display:flex;gap:4px;padding:14px 28px 0;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 14px;cursor:pointer;color:var(--muted);font-weight:500}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.scope{margin-left:auto;align-self:center;font-size:13px;color:var(--muted)}
+.scope b{font-family:var(--mono);font-weight:500;color:var(--ink)}
+
+.pane{flex:1;overflow-y:auto;padding:28px;min-height:0}
+.pane[hidden]{display:none}
+.thread{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:26px}
+.hello{max-width:760px;margin:12vh auto 0}
+.hello h1{font-size:28px;line-height:1.25;letter-spacing:-.015em;margin:0 0 10px;font-weight:600}
+.hello p{color:var(--muted);margin:0 0 18px;max-width:52ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{background:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:14px}
+.chips button:hover{border-color:var(--accent);color:var(--accent)}
+
+.q{border-left:3px solid var(--accent);padding-left:14px;font-weight:500}
+.a{white-space:normal;overflow-wrap:anywhere}
+.a p{margin:0 0 .8em}
+.a pre{background:var(--code);border-radius:6px;padding:12px 14px;overflow-x:auto;font:13px/1.55 var(--mono);margin:.8em 0}
+.a code{background:var(--code);border-radius:4px;padding:1px 5px;font:13px var(--mono)}
+.a pre code{background:none;padding:0}
+.src{margin-top:8px;font-size:13px;color:var(--muted)}
+.src span{font-family:var(--mono);margin-right:10px}
+.typing{color:var(--muted)}
+
+.composer{border-top:1px solid var(--line);padding:14px 28px;background:var(--paper)}
+.composer form{max-width:760px;margin:0 auto;display:flex;gap:10px;align-items:flex-end}
+.composer textarea{flex:1;resize:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;max-height:160px}
+
+.triage{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.triage h1{font-size:22px;margin:0;font-weight:600}
+.triage .row{display:grid;grid-template-columns:1fr 140px auto;gap:10px;align-items:end}
+.result{border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.result dl{margin:0;display:grid;grid-template-columns:110px 1fr;gap:8px 14px}
+.result dt{color:var(--muted)}
+.result dd{margin:0}
+.result .pill{display:inline-block;background:var(--code);border-radius:999px;padding:1px 10px;font-weight:500}
+
+@media (max-width:760px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .rail{border-right:0;border-bottom:1px solid var(--line);max-height:42vh}
+  .pane,.composer,.tabs{padding-left:16px;padding-right:16px}
+  .triage .row{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <aside class="rail">
+    <div class="brand">DevMate<small>Ask questions about any GitHub repo</small></div>
+
+    <section>
+      <h2>Indexed repos</h2>
+      <ul class="repo-list" id="repoList"></ul>
+      <p class="empty" id="repoEmpty">No repos loaded yet.</p>
+      <p class="status" id="repoStatus"></p>
+    </section>
+
+    <section>
+      <h2>Add a repo</h2>
+      <form class="field" id="indexForm">
+        <input id="indexUrl" type="url" required placeholder="https://github.com/user/repo.git" aria-label="GitHub repository URL">
+        <button class="btn" id="indexBtn" type="submit">Index repo</button>
+        <p class="status" id="indexStatus" role="status"></p>
+      </form>
+    </section>
+
+    <section>
+      <h2>Backend</h2>
+      <div class="field">
+        <input id="apiBase" aria-label="Backend URL">
+        <button class="btn ghost" id="reloadBtn" type="button">Reload repos</button>
+      </div>
+    </section>
+  </aside>
+
+  <div class="main">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabAsk" aria-selected="true" aria-controls="paneAsk">Ask</button>
+      <button role="tab" id="tabTriage" aria-selected="false" aria-controls="paneTriage">Triage an issue</button>
+      <span class="scope">Searching in: <b id="scope">all repos</b></span>
+    </div>
+
+    <section class="pane" id="paneAsk" role="tabpanel" aria-labelledby="tabAsk">
+      <div class="hello" id="hello">
+        <h1>What do you want to know about the code?</h1>
+        <p>Pick a repo on the left, then ask. Answers come with the files they were taken from.</p>
+        <div class="chips" id="chips">
+          <button type="button">How does indexing work?</button>
+          <button type="button">Where are the tools defined?</button>
+          <button type="button">How is the webhook verified?</button>
+        </div>
+      </div>
+      <div class="thread" id="thread"></div>
+    </section>
+
+    <section class="pane" id="paneTriage" role="tabpanel" aria-labelledby="tabTriage" hidden>
+      <div class="triage">
+        <h1>Triage a GitHub issue</h1>
+        <p class="empty">Fetches the issue and returns a label, a priority and the reasoning behind them.</p>
+        <form class="row" id="triageForm">
+          <div class="field"><label for="tRepo" class="empty">Repository (owner/name)</label>
+            <input id="tRepo" required placeholder="Arundhakad03/devmate"></div>
+          <div class="field"><label for="tNum" class="empty">Issue number</label>
+            <input id="tNum" type="number" min="1" required placeholder="1"></div>
+          <button class="btn" id="triageBtn" type="submit">Triage</button>
+        </form>
+        <p class="status" id="triageStatus" role="status"></p>
+        <div id="triageOut"></div>
+      </div>
+    </section>
+
+    <div class="composer" id="composer">
+      <form id="askForm">
+        <textarea id="askInput" rows="1" required placeholder="Ask about the selected repo" aria-label="Your question"></textarea>
+        <button class="btn" id="askBtn" type="submit">Ask</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ========= EDIT THIS BLOCK to match your FastAPI routes =========
+   Open your FastAPI file and compare. Only these paths, methods and
+   body shapes need to match; nothing else in this page changes.      */
+const CONFIG = {
+  API_BASE: "http://127.0.0.1:8000",
+  repos:  { method: "GET",  path: "/repos" },
+  index:  { method: "POST", path: "/index",  body: (url)        => ({ repo_url: url }) },
+  ask:    { method: "POST", path: "/ask",    body: (q, repo)    => ({ question: q, repo: repo }) },
+  triage: { method: "POST", path: "/triage", body: (repo, num)  => ({ repo: repo, issue_number: Number(num) }) },
+};
+/* ================================================================ */
+
+const $ = (id) => document.getElementById(id);
+let selectedRepo = null;
+
+$("apiBase").value = CONFIG.API_BASE;
+$("apiBase").addEventListener("change", () => { CONFIG.API_BASE = $("apiBase").value.trim().replace(/\/$/, ""); loadRepos(); });
+
+async function api(ep, body) {
+  const res = await fetch(CONFIG.API_BASE + ep.path, {
+    method: ep.method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let data; try { data = JSON.parse(text); } catch { data = text; }
+  if (!res.ok) {
+    const d = data && data.detail;
+    throw new Error(typeof d === "string" ? d : (d ? JSON.stringify(d) : "Request failed with status " + res.status));
+  }
+  return data;
+}
+const pick = (o, keys) => { for (const k of keys) if (o && o[k] != null) return o[k]; return null; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const netMsg = (e) => e instanceof TypeError
+  ? "Can't reach the backend at " + CONFIG.API_BASE + ". Check that the server is running and that CORS is enabled."
+  : e.message;
+
+/* tiny markdown: code fences, inline code, bold, paragraphs */
+function md(src) {
+  const parts = String(src).split(/```[a-zA-Z]*\n?([\s\S]*?)```/g);
+  return parts.map((p, i) => i % 2
+    ? "<pre><code>" + esc(p.replace(/\n$/, "")) + "</code></pre>"
+    : esc(p).split(/\n{2,}/).map((b) => b.trim() ? "<p>" + b
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+        .replace(/\n/g, "<br>") + "</p>" : "").join("")
+  ).join("");
+}
+
+/* repos */
+function setRepo(name) {
+  selectedRepo = name;
+  $("scope").textContent = name || "all repos";
+  document.querySelectorAll(".repo-list button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.repo === name)));
+  if (name && !$("tRepo").value) $("tRepo").value = name;
+}
+async function loadRepos() {
+  const list = $("repoList"), st = $("repoStatus");
+  st.className = "status"; st.textContent = "Loading…";
+  try {
+    let data = await api(CONFIG.repos);
+    if (data && !Array.isArray(data)) data = pick(data, ["repos", "repositories", "indexed_repos"]) || [];
+    const names = data.map((r) => typeof r === "string" ? r : pick(r, ["name", "repo", "repo_name"])).filter(Boolean);
+    list.innerHTML = "";
+    names.forEach((n) => {
+      const li = document.createElement("li"), b = document.createElement("button");
+      b.type = "button"; b.textContent = n; b.dataset.repo = n; b.setAttribute("aria-pressed", "false");
+      b.onclick = () => setRepo(selectedRepo === n ? null : n);
+      li.appendChild(b); list.appendChild(li);
+    });
+    $("repoEmpty").hidden = names.length > 0;
+    $("repoEmpty").textContent = "No repos indexed yet. Add one below.";
+    st.textContent = "";
+    if (selectedRepo && !names.includes(selectedRepo)) setRepo(null);
+  } catch (e) { st.className = "status err"; st.textContent = netMsg(e); }
+}
+$("reloadBtn").onclick = loadRepos;
+
+/* index */
+$("indexForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = $("indexBtn"), st = $("indexStatus");
+  btn.disabled = true; st.className = "status"; st.textContent = "Indexing. Large repos can take a few minutes.";
+  try {
+    const r = await api(CONFIG.index, CONFIG.index.body($("indexUrl").value.trim()));
+    st.textContent = (typeof r === "string" ? r : pick(r, ["message", "status"])) || "Repo indexed.";
+    $("indexUrl").value = ""; loadRepos();
+  } catch (e) { st.className = "status err"; st.textContent = netMsg(e); }
+  btn.disabled = false;
+});
+
+/* ask */
+function addTurn(q) {
+  $("hello").hidden = true;
+  const t = $("thread"), box = document.createElement("div");
+  box.innerHTML = '<div class="q"></div><div class="a typing" style="margin-top:12px">Reading the code…</div>';
+  box.firstChild.textContent = q; t.appendChild(box);
+  box.scrollIntoView({ block: "end" });
+  return box.querySelector(".a");
+}
+async function ask(q) {
+  const out = addTurn(q), btn = $("askBtn");
+  btn.disabled = true;
+  try {
+    const r = await api(CONFIG.ask, CONFIG.ask.body(q, selectedRepo));
+    const answer = typeof r === "string" ? r : (pick(r, ["answer", "response", "result", "output", "message"]) ?? JSON.stringify(r, null, 2));
+    const sources = typeof r === "object" ? pick(r, ["sources", "source", "files"]) : null;
+    out.className = "a"; out.innerHTML = md(answer);
+    if (sources && sources.length) {
+      const s = document.createElement("div"); s.className = "src";
+      s.innerHTML = "Sources: " + [].concat(sources).map((x) => "<span>" + esc(typeof x === "string" ? x : JSON.stringify(x)) + "</span>").join("");
+      out.appendChild(s);
+    }
+  } catch (e) { out.className = "a status err"; out.textContent = netMsg(e); }
+  btn.disabled = false; out.scrollIntoView({ block: "end" });
+}
+$("askForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const q = $("askInput").value.trim(); if (!q) return;
+  $("askInput").value = ""; $("askInput").style.height = "auto"; ask(q);
+});
+$("askInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("askForm").requestSubmit(); } });
+$("askInput").addEventListener("input", (e) => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; });
+$("chips").addEventListener("click", (e) => { if (e.target.tagName === "BUTTON") ask(e.target.textContent); });
+
+/* triage */
+$("triageForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = $("triageBtn"), st = $("triageStatus"), out = $("triageOut");
+  btn.disabled = true; out.innerHTML = ""; st.className = "status"; st.textContent = "Reading the issue and classifying it…";
+  try {
+    const r = await api(CONFIG.triage, CONFIG.triage.body($("tRepo").value.trim(), $("tNum").value));
+    st.textContent = "";
+    const label = pick(r, ["label"]), pri = pick(r, ["priority"]), why = pick(r, ["reasoning", "reason"]);
+    out.innerHTML = (label || pri || why)
+      ? '<div class="result"><dl><dt>Label</dt><dd><span class="pill">' + esc(label ?? "none") + '</span></dd>'
+        + '<dt>Priority</dt><dd><span class="pill">' + esc(pri ?? "none") + '</span></dd>'
+        + '<dt>Reasoning</dt><dd>' + esc(why ?? "none") + '</dd></dl></div>'
+      : '<div class="result a">' + md(typeof r === "string" ? r : "```\n" + JSON.stringify(r, null, 2) + "\n```") + "</div>";
+  } catch (e) { st.className = "status err"; st.textContent = netMsg(e); }
+  btn.disabled = false;
+});
+
+/* tabs */
+function showTab(which) {
+  const ask = which === "ask";
+  $("paneAsk").hidden = !ask; $("paneTriage").hidden = ask; $("composer").hidden = !ask;
+  $("tabAsk").setAttribute("aria-selected", String(ask)); $("tabTriage").setAttribute("aria-selected", String(!ask));
+}
+$("tabAsk").onclick = () => showTab("ask");
+$("tabTriage").onclick = () => showTab("triage");
+
+loadRepos();
+</script>
+</body>
+</html>
