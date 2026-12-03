@@ -11,14 +11,19 @@ from RAG import ask as rag_ask
 from store import get_embeddings
 from langchain_chroma import Chroma
 from agent import triage_issue, get_github
+from fastapi.middleware.cors import CORSMiddleware
+from ingest import clone_repo, load_files, chunk_files   # ADDED: for /index
+from store import save_to_store                          # ADDED: for /index
 
 PERSIST_DIR = "data/chroma"
 app = FastAPI(title="DevMate")
 
 
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 class Askrequest(BaseModel):
     question : str
+    repo : str | None = None
 
 
 
@@ -26,8 +31,25 @@ class Askrequest(BaseModel):
 def ask_endpoint(req:Askrequest):
     embeddings = get_embeddings()
     db = Chroma(persist_directory=PERSIST_DIR, embedding_function=embeddings)
-    result = rag_ask(db, req.question)
+    result = rag_ask(db, req.question, req.repo)
     return result
+
+
+# ADDED: index a repo from the frontend (same steps as `python cli.py index <url>`)
+class IndexRequest(BaseModel):
+    repo_url: str
+
+
+@app.post("/index")
+def index_endpoint(req: IndexRequest):
+    try:
+        path = clone_repo(req.repo_url)
+        docs = load_files(path)
+        chunks = chunk_files(docs)
+        save_to_store(chunks, repo_name=path.name, persist_dir=PERSIST_DIR)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Indexing failed: {e}")
+    return f"indexed {len(chunks)} chunks from {req.repo_url}"
 
 
 class TriageRequest(BaseModel):
@@ -92,7 +114,3 @@ def handle_new_issue(repo_full_name: str, issue_number: int):
     repo = gh.get_repo(repo_full_name)
     issue = repo.get_issue(number=issue_number)
     issue.create_comment(comment)
-
-
-
-     

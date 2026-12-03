@@ -97,14 +97,22 @@ button,input,textarea{font:inherit;color:inherit}
   <aside class="rail">
     <div class="brand">DevMate<small>Ask questions about any GitHub repo</small></div>
 
-    <section>
+    <section id="secRepos">
       <h2>Indexed repos</h2>
       <ul class="repo-list" id="repoList"></ul>
       <p class="empty" id="repoEmpty">No repos loaded yet.</p>
       <p class="status" id="repoStatus"></p>
     </section>
 
-    <section>
+    <section id="secFocus" hidden>
+      <h2>Focus on a repo (optional)</h2>
+      <div class="field">
+        <input id="focusRepo" placeholder="devmate" aria-label="Repository name to focus on">
+        <p class="empty">Leave empty to ask across all indexed repos.</p>
+      </div>
+    </section>
+
+    <section id="secIndex">
       <h2>Add a repo</h2>
       <form class="field" id="indexForm">
         <input id="indexUrl" type="url" required placeholder="https://github.com/user/repo.git" aria-label="GitHub repository URL">
@@ -173,10 +181,10 @@ button,input,textarea{font:inherit;color:inherit}
    body shapes need to match; nothing else in this page changes.      */
 const CONFIG = {
   API_BASE: "http://127.0.0.1:8000",
-  repos:  { method: "GET",  path: "/repos" },
-  index:  { method: "POST", path: "/index",  body: (url)        => ({ repo_url: url }) },
-  ask:    { method: "POST", path: "/ask",    body: (q, repo)    => ({ question: q, repo: repo }) },
-  triage: { method: "POST", path: "/triage", body: (repo, num)  => ({ repo: repo, issue_number: Number(num) }) },
+  repos:  null,   // no route for this in the API, so the repo list is hidden
+  index:  { method: "POST", path: "/index",  body: (url)       => ({ repo_url: url }) },
+  ask:    { method: "POST", path: "/ask",    body: (q, repo)   => ({ question: q, repo: repo || null }) },
+  triage: { method: "POST", path: "/triage", body: (repo, num) => ({ repo_full_name: repo, issue_number: Number(num) }) },
 };
 /* ================================================================ */
 
@@ -226,6 +234,10 @@ function setRepo(name) {
   if (name && !$("tRepo").value) $("tRepo").value = name;
 }
 async function loadRepos() {
+  if (!CONFIG.repos) {
+    $("secRepos").hidden = true; $("secFocus").hidden = false; $("reloadBtn").hidden = true;
+    return;
+  }
   const list = $("repoList"), st = $("repoStatus");
   st.className = "status"; st.textContent = "Loading…";
   try {
@@ -247,14 +259,21 @@ async function loadRepos() {
 }
 $("reloadBtn").onclick = loadRepos;
 
+if (!CONFIG.index) $("secIndex").hidden = true;
+$("focusRepo").addEventListener("input", (e) => setRepo(e.target.value.trim() || null));
+
 /* index */
 $("indexForm").addEventListener("submit", async (ev) => {
+  if (!CONFIG.index) return;
   ev.preventDefault();
   const btn = $("indexBtn"), st = $("indexStatus");
   btn.disabled = true; st.className = "status"; st.textContent = "Indexing. Large repos can take a few minutes.";
   try {
-    const r = await api(CONFIG.index, CONFIG.index.body($("indexUrl").value.trim()));
+    const url = $("indexUrl").value.trim();
+    const r = await api(CONFIG.index, CONFIG.index.body(url));
     st.textContent = (typeof r === "string" ? r : pick(r, ["message", "status"])) || "Repo indexed.";
+    const name = url.replace(/\/+$/, "").replace(/\.git$/, "").split("/").pop();
+    if (!CONFIG.repos && name) { $("focusRepo").value = name; setRepo(name); }
     $("indexUrl").value = ""; loadRepos();
   } catch (e) { st.className = "status err"; st.textContent = netMsg(e); }
   btn.disabled = false;
@@ -274,12 +293,19 @@ async function ask(q) {
   btn.disabled = true;
   try {
     const r = await api(CONFIG.ask, CONFIG.ask.body(q, selectedRepo));
-    const answer = typeof r === "string" ? r : (pick(r, ["answer", "response", "result", "output", "message"]) ?? JSON.stringify(r, null, 2));
-    const sources = typeof r === "object" ? pick(r, ["sources", "source", "files"]) : null;
+    let answer = typeof r === "string" ? r : (pick(r, ["answer", "response", "result", "output", "message"]) ?? JSON.stringify(r, null, 2));
+    let sources = (r && typeof r === "object") ? pick(r, ["sources", "source", "files"]) : null;
+    const m = typeof answer === "string" && answer.match(/^([\s\S]*?)\n*Sources?:\s*([\s\S]*)$/);
+    if (m) { answer = m[1]; sources = m[2].split("\n").map((l) => l.trim()).filter(Boolean); }
     out.className = "a"; out.innerHTML = md(answer);
     if (sources && sources.length) {
+      const fmt = (x) => {
+        let o = x;
+        if (typeof x === "string") { try { o = JSON.parse(x.replace(/^Sources?:\s*/, "")); } catch { return x; } }
+        return o && o.file ? o.file + (o.start_line ? ":" + o.start_line + "–" + o.end_line : "") : JSON.stringify(o);
+      };
       const s = document.createElement("div"); s.className = "src";
-      s.innerHTML = "Sources: " + [].concat(sources).map((x) => "<span>" + esc(typeof x === "string" ? x : JSON.stringify(x)) + "</span>").join("");
+      s.innerHTML = "Sources: " + [].concat(sources).map((x) => "<span>" + esc(fmt(x)) + "</span>").join("");
       out.appendChild(s);
     }
   } catch (e) { out.className = "a status err"; out.textContent = netMsg(e); }
