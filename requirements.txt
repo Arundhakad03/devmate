@@ -12,6 +12,8 @@ langgraph
 
 langchain-groq
 langchain-mistralai
+langchain-google-genai
+langchain-ollama
 
 langchain-huggingface
 sentence-transformers
